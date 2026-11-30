@@ -17,7 +17,7 @@
 
     .container {
       width: 100%;
-      max-width: 720px;
+      max-width: 780px;
     }
 
     h1 {
@@ -27,25 +27,29 @@
     }
 
     .tracker-item {
-      margin-bottom: 22px;
+      margin-bottom: 24px;
     }
 
     .tracker-header {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
+      gap: 16px;
       margin-bottom: 6px;
+      flex-wrap: wrap;
     }
 
     .label {
       font-weight: 600;
       font-size: 1rem;
+      white-space: nowrap;
     }
 
     .time-left {
       font-weight: 700;
-      font-size: 1.15rem;
+      font-size: 1.05rem;
       font-variant-numeric: tabular-nums;
+      text-align: right;
     }
 
     .unit {
@@ -92,6 +96,8 @@
       { id: 'century', label: 'Next Century' },
       { id: 'millennium', label: 'Next Millennium' },
       { id: 'million', label: 'Next Million Years' },
+      { id: 'trillion', label: 'Next Trillion Years' },
+      { id: 'universe', label: 'Time Until the Universe Dies (~10^100 Y)' },
       { id: 'billion', label: 'Next Billion Years' }
     ];
 
@@ -156,7 +162,18 @@
       return { millennia, centuries, decades, years, months, days, hours, minutes, seconds };
     }
 
-    // Format parts with smaller unit labels
+    // Format large BigInt numbers using power notation (e.g. 9.999... x 10^96) when huge
+    function formatBigNumber(val) {
+      const str = val.toString();
+      if (str.length > 15) {
+        const exponent = str.length - 1;
+        const mantissa = str[0] + '.' + str.slice(1, 5);
+        return `${mantissa} × 10^${exponent}`;
+      }
+      return val.toLocaleString();
+    }
+
+    // Format ALL non-zero units with smaller unit labels
     function formatUnits(parts) {
       const unitMap = [
         { key: 'millennia', label: 'MI' },
@@ -172,8 +189,11 @@
 
       const activeParts = [];
       for (const u of unitMap) {
-        if (parts[u.key] > 0) {
-          activeParts.push(`${parts[u.key].toLocaleString()}<span class="unit">${u.label}</span>`);
+        const val = parts[u.key];
+        const isBigInt = typeof val === 'bigint';
+        if ((isBigInt && val > 0n) || (!isBigInt && val > 0)) {
+          const displayVal = isBigInt ? formatBigNumber(val) : val.toLocaleString();
+          activeParts.push(`${displayVal}<span class="unit">${u.label}</span>`);
         }
       }
 
@@ -181,34 +201,47 @@
         return `0<span class="unit">S</span>`;
       }
 
-      // Show up to the 3 most significant non-zero units for readability
-      return activeParts.slice(0, 3).join(', ');
+      // Return every active unit without cutting off at 3
+      return activeParts.join(', ');
     }
 
-    // Helper for extended year spans (Million / Billion years)
-    function getLargeSpanProgress(now, spanYears) {
-      const currentYear = now.getFullYear();
-      const startYear = Math.floor(currentYear / spanYears) * spanYears;
-      const endYear = startYear + spanYears;
-
-      const yearStart = new Date(currentYear, 0, 1);
-      const nextYearStart = new Date(currentYear + 1, 0, 1);
+    // Helper for extended year spans using BigInt for exact precision up to 10^100
+    function getLargeSpanProgress(now, spanYearsBigInt, elapsedOffsetBigInt = 0n) {
+      const currentYear = BigInt(now.getFullYear());
+      const yearStart = new Date(now.getFullYear(), 0, 1);
+      const nextYearStart = new Date(now.getFullYear() + 1, 0, 1);
       const yearFraction = (now - yearStart) / (nextYearStart - yearStart);
 
-      const elapsedYears = (currentYear - startYear) + yearFraction;
-      const percent = (elapsedYears / spanYears) * 100;
+      let elapsedFullYears;
+      let remainingFullYears;
+
+      if (elapsedOffsetBigInt > 0n) {
+        // Cosmic age mode (e.g., ~13.8 billion years elapsed out of 10^100 years)
+        elapsedFullYears = elapsedOffsetBigInt + currentYear;
+        remainingFullYears = spanYearsBigInt - elapsedFullYears - 1n;
+      } else {
+        // Calendar milestone mode (e.g., Next Million, Billion, Trillion years)
+        const startYear = (currentYear / spanYearsBigInt) * spanYearsBigInt;
+        const endYear = startYear + spanYearsBigInt;
+        elapsedFullYears = currentYear - startYear;
+        remainingFullYears = (endYear - currentYear) - 1n;
+      }
+
+      // Calculate percentage safely for huge BigInts
+      const scaledPercent = Number((elapsedFullYears * 1000000n) / spanYearsBigInt) / 10000;
+      const fractionalContribution = (yearFraction / Number(spanYearsBigInt > 1000000000000000n ? 1000000000000000n : spanYearsBigInt)) * 100;
+      const percent = Math.min(100, Math.max(0, scaledPercent + fractionalContribution));
 
       // Get remainder within the current year
       const diffInYear = getCalendarDiff(now, nextYearStart);
-      const remainingFullYears = (endYear - currentYear) - 1;
+      const totalYears = remainingFullYears + BigInt(diffInYear.years);
 
-      const totalYears = remainingFullYears + diffInYear.years;
-      const millennia = Math.floor(totalYears / 1000);
-      const remAfterMi = totalYears % 1000;
-      const centuries = Math.floor(remAfterMi / 100);
-      const remAfterC = remAfterMi % 100;
-      const decades = Math.floor(remAfterC / 10);
-      const years = remAfterC % 10;
+      const millennia = totalYears / 1000n;
+      const remAfterMi = totalYears % 1000n;
+      const centuries = Number(remAfterMi / 100n);
+      const remAfterC = remAfterMi % 100n;
+      const decades = Number(remAfterC / 10n);
+      const years = Number(remAfterC % 10n);
 
       const formatted = formatUnits({
         millennia,
@@ -282,6 +315,92 @@
         year: [startYear, endYear],
         decade: [startDecade, endDecade],
         century: [startCentury, endCentury],
+millennium: [startMillennium, endMillennium]
+};
+for (const [id, [start, end]] of Object.entries(standardRanges)) {
+const percent = ((now - start) / (end - start)) * 100;
+const diff = getCalendarDiff(now, end);
+document.getElementById(time-${id}).innerHTML = formatUnits(diff);
+document.getElementById(bar-${id}).style.width = ${Math.min(100, Math.max(0, percent))}%;
+}
+// 10. Next Million Years (10^6)
+const millionData = getLargeSpanProgress(now, 1000000n);
+document.getElementById('time-million').innerHTML = millionData.formatted;
+document.getElementById('bar-million').style.width = ${millionData.percent}%;
+// 11. Next Trillion Years (10^12)
+const trillionData = getLargeSpanProgress(now, 1000000000000n);
+document.getElementById('time-trillion').innerHTML = trillionData.formatted;
+document.getElementById('bar-trillion').style.width = ${trillionData.percent}%;
+// 12. Time Until the Universe Dies (Heat Death ~10^100 years, ~13.8 billion years elapsed)
+const universeSpan = 10n ** 100n;
+const universeElapsed = 13800000000n;
+const universeData = getLargeSpanProgress(now, universeSpan, universeElapsed);
+document.getElementById('time-universe').innerHTML = universeData.formatted;
+document.getElementById('bar-universe').style.width = ${universeData.percent}%;
+// 13. Next Billion Years (10^9)
+const billionData = getLargeSpanProgress(now, 1000000000n);
+document.getElementById('time-billion').innerHTML = billionData.formatted;
+document.getElementById('bar-billion').style.width = ${billionData.percent}%;
+}
+updateTrackers();
+setInterval(updateTrackers, 250);
+        function updateTrackers() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const mo = now.getMonth();
+      const d = now.getDate();
+      const h = now.getHours();
+      const mi = now.getMinutes();
+
+      // 1. Next Minute
+      const startMin = new Date(y, mo, d, h, mi, 0, 0);
+      const endMin = new Date(y, mo, d, h, mi + 1, 0, 0);
+
+      // 2. Next Hour
+      const startHour = new Date(y, mo, d, h, 0, 0, 0);
+      const endHour = new Date(y, mo, d, h + 1, 0, 0, 0);
+
+      // 3. Next Day
+      const startDay = new Date(y, mo, d, 0, 0, 0, 0);
+      const endDay = new Date(y, mo, d + 1, 0, 0, 0, 0);
+
+      // 4. Next Week (Sunday to Sunday)
+      const dayOfWeek = now.getDay();
+      const startWeek = new Date(y, mo, d - dayOfWeek, 0, 0, 0, 0);
+      const endWeek = new Date(y, mo, d + (7 - dayOfWeek), 0, 0, 0, 0);
+
+      // 5. Next Month
+      const startMonth = new Date(y, mo, 1, 0, 0, 0, 0);
+      const endMonth = new Date(y, mo + 1, 1, 0, 0, 0, 0);
+
+      // 6. Next Year
+      const startYear = new Date(y, 0, 1, 0, 0, 0, 0);
+      const endYear = new Date(y + 1, 0, 1, 0, 0, 0, 0);
+
+      // 7. Next Decade
+      const decadeStartYear = Math.floor(y / 10) * 10;
+      const startDecade = new Date(decadeStartYear, 0, 1, 0, 0, 0, 0);
+      const endDecade = new Date(decadeStartYear + 10, 0, 1, 0, 0, 0, 0);
+
+      // 8. Next Century
+      const centuryStartYear = Math.floor(y / 100) * 100;
+      const startCentury = new Date(centuryStartYear, 0, 1, 0, 0, 0, 0);
+      const endCentury = new Date(centuryStartYear + 100, 0, 1, 0, 0, 0, 0);
+
+      // 9. Next Millennium
+      const millenniumStartYear = Math.floor(y / 1000) * 1000;
+      const startMillennium = new Date(millenniumStartYear, 0, 1, 0, 0, 0, 0);
+      const endMillennium = new Date(millenniumStartYear + 1000, 0, 1, 0, 0, 0, 0);
+
+      const standardRanges = {
+        minute: [startMin, endMin],
+        hour: [startHour, endHour],
+        day: [startDay, endDay],
+        week: [startWeek, endWeek],
+        month: [startMonth, endMonth],
+        year: [startYear, endYear],
+        decade: [startDecade, endDecade],
+        century: [startCentury, endCentury],
         millennium: [startMillennium, endMillennium]
       };
 
@@ -292,13 +411,25 @@
         document.getElementById(`bar-${id}`).style.width = `${Math.min(100, Math.max(0, percent))}%`;
       }
 
-      // 10. Next Million Years
-      const millionData = getLargeSpanProgress(now, 1_000_000);
+      // 10. Next Million Years (10^6)
+      const millionData = getLargeSpanProgress(now, 1000000n);
       document.getElementById('time-million').innerHTML = millionData.formatted;
       document.getElementById('bar-million').style.width = `${millionData.percent}%`;
 
-      // 11. Next Billion Years
-      const billionData = getLargeSpanProgress(now, 1_000_000_000);
+      // 11. Next Trillion Years (10^12)
+      const trillionData = getLargeSpanProgress(now, 1000000000000n);
+      document.getElementById('time-trillion').innerHTML = trillionData.formatted;
+      document.getElementById('bar-trillion').style.width = `${trillionData.percent}%`;
+
+      // 12. Time Until the Universe Dies (Heat Death ~10^100 years, ~13.8 billion years elapsed)
+      const universeSpan = 10n ** 100n;
+      const universeElapsed = 13800000000n;
+      const universeData = getLargeSpanProgress(now, universeSpan, universeElapsed);
+      document.getElementById('time-universe').innerHTML = universeData.formatted;
+      document.getElementById('bar-universe').style.width = `${universeData.percent}%`;
+
+      // 13. Next Billion Years (10^9)
+      const billionData = getLargeSpanProgress(now, 1000000000n);
       document.getElementById('time-billion').innerHTML = billionData.formatted;
       document.getElementById('bar-billion').style.width = `${billionData.percent}%`;
     }
@@ -309,3 +440,4 @@
 
 </body>
 </html>
+
