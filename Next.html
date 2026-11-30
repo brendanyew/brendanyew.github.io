@@ -38,9 +38,9 @@
       ['century', 'Next Century'],
       ['millennium', 'Next Millennium'],
       ['million', 'Next Million Years'],
+      ['billion', 'Next Billion Years'],
       ['trillion', 'Next Trillion Years'],
-      ['universe', 'Time Until the Universe Dies (~10^100 Y)'],
-      ['billion', 'Next Billion Years']
+      ['universe', 'Time Until the Universe Dies (~10^100 Y)']
     ];
 
     const list = document.getElementById('list');
@@ -119,6 +119,7 @@
       }
 
       setRow('million', ...spanProg(now, 1e6));
+      setRow('billion', ...spanProg(now, 1e9));
       setRow('trillion', ...spanProg(now, 1e12));
 
       // Universe (~10^100 years total, ~1.38 x 10^10 years elapsed)
@@ -130,8 +131,6 @@
       uDiff.de = 9;
       uDiff.y = remInDecade;
       setRow('universe', fmt(uDiff), 0.0001);
-
-      setRow('billion', ...spanProg(now, 1e9));
     }
 
     tick();
@@ -139,3 +138,4 @@
   </script>
 </body>
 </html>
+
