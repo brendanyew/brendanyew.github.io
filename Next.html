@@ -23,7 +23,7 @@
   </style>
 </head>
 <body>
-  <a href="index.html">
+   <a href="index.html">
   <img src="Logo.png" alt="Brendan's Website">
 </a>
   <div class="container">
@@ -156,12 +156,15 @@
       const units = [['mi','MI'],['c','C'],['de','DE'],['y','Y'],['mo','MO'],['d','D'],['h','H'],['m','M'],['s','S'],['ms','MS']];
       const out = [];
       for (const [k, u] of units) {
-        if (p[k]) {
+        if (k === 'ms') {
+          const val = String(p[k] || 0).padStart(3, '0');
+          out.push(`${val}<span class="unit">${u}</span>`);
+        } else if (p[k]) {
           const val = typeof p[k] === 'number' ? p[k].toLocaleString() : p[k];
           out.push(`${val}<span class="unit">${u}</span>`);
         }
       }
-      return out.length ? out.join(', ') : `0<span class="unit">MS</span>`;
+      return out.join(', ');
     }
 
     function setRow(id, html, pct) {
@@ -222,7 +225,7 @@
         if (customExpired || now >= customEnd) {
           customExpired = true;
           customBar.classList.add('expired');
-          setRow('custom', `0<span class="unit">MS</span>`, 100);
+          setRow('custom', `000<span class="unit">MS</span>`, 100);
         } else {
           const total = customEnd - customStart;
           const pct = total > 0 ? ((now - customStart) / total) * 100 : 100;
