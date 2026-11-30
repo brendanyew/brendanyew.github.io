@@ -23,7 +23,7 @@
   </style>
 </head>
 <body>
-    <a href="index.html">
+      <a href="index.html">
   <img src="Logo.png" alt="Brendan's Website">
 </a>
   <div class="container">
@@ -65,6 +65,7 @@
       list.innerHTML += `<div class="item"><div class="header"><span class="label">${label}</span><span class="time" id="t-${id}">--</span></div><div class="track"><div class="fill" id="b-${id}"></div></div></div>`;
     });
 
+    const STORAGE_KEY = 'custom_schedule_data';
     let customStart = null;
     let customEnd = null;
     let customExpired = false;
@@ -73,6 +74,29 @@
     const customClear = document.getElementById('custom-clear');
     const customBar = document.getElementById('b-custom');
 
+    function applySchedule(start, end, rawInputVal) {
+      customStart = start;
+      customEnd = end;
+      customExpired = false;
+      customBar.classList.remove('expired');
+      if (rawInputVal) customInput.value = rawInputVal;
+      customLabel.textContent = `Until ${end.toLocaleString()}`;
+      customClear.style.display = 'inline-block';
+    }
+
+    function loadSavedSchedule() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (saved && saved.start && saved.end) {
+          const start = new Date(saved.start);
+          const end = new Date(saved.end);
+          if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+            applySchedule(start, end, saved.raw || '');
+          }
+        }
+      } catch (e) {}
+    }
+
     customInput.addEventListener('change', () => {
       if (!customInput.value) {
         resetCustom();
@@ -80,12 +104,15 @@
       }
       const target = new Date(customInput.value);
       if (isNaN(target.getTime())) return;
-      customStart = new Date();
-      customEnd = target;
-      customExpired = false;
-      customBar.classList.remove('expired');
-      customLabel.textContent = `Until ${target.toLocaleString()}`;
-      customClear.style.display = 'inline-block';
+      const now = new Date();
+      applySchedule(now, target, customInput.value);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          start: now.toISOString(),
+          end: target.toISOString(),
+          raw: customInput.value
+        }));
+      } catch (e) {}
       tick();
     });
 
@@ -98,6 +125,9 @@
       customLabel.textContent = 'No Schedule';
       customClear.style.display = 'none';
       setRow('custom', '--', 0);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (e) {}
     }
 
     customClear.addEventListener('click', resetCustom);
@@ -198,8 +228,10 @@
       }
     }
 
+    loadSavedSchedule();
     tick();
     setInterval(tick, 250);
   </script>
 </body>
 </html>
+
