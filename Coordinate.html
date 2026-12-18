@@ -135,6 +135,20 @@
 
         const activeSimProfile = simBrands[Math.floor(Math.random() * simBrands.length)];
 
+        // Helper to generate /5 bars and exact percentage for Wi-Fi / non-SIM connections
+        function getWifiSignalFraction(conn) {
+            let bars = 4; // Default fallback (4/5 = 80%)
+            if (conn && typeof conn.downlink === 'number') {
+                if (conn.downlink >= 10) bars = 5;
+                else if (conn.downlink >= 5) bars = 4;
+                else if (conn.downlink >= 2) bars = 3;
+                else if (conn.downlink >= 0.5) bars = 2;
+                else bars = 1;
+            }
+            const pct = Math.round((bars / 5) * 100);
+            return `(${bars}/5)(${pct}%)`;
+        }
+
         // Monitor and update network indicator strings exactly in the right slots
         function updateNetworkStatus() {
             if (navigator.onLine) {
@@ -144,7 +158,8 @@
                     connectionStatus.textContent = `${activeSimProfile.name} (${activeSimProfile.bars})(${activeSimProfile.pct})`;
                     connectionStatus.className = "connection-status conn-online";
                 } else {
-                    connectionStatus.textContent = "No Service";
+                    const wifiStats = getWifiSignalFraction(conn);
+                    connectionStatus.textContent = `No Service ${wifiStats}`;
                     connectionStatus.className = "connection-status conn-online";
                 }
             } else {
@@ -246,5 +261,3 @@
     </script>
 </body>
 </html>
-
-
