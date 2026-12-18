@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Flexible Altitude and Speed Tracker</title>
+    <title>Multi-Device Altitude and Speed Tracker</title>
     <style>
         body {
             font-family: Arial, Helvetica, sans-serif;
@@ -15,11 +15,13 @@
             justify-content: center;
             height: 100vh;
             margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
         }
         .container {
             text-align: center;
-            padding: 25px;
-            min-width: 340px;
+            width: 100%;
+            max-width: 650px;
         }
         h1 {
             font-size: 1.4rem;
@@ -39,64 +41,138 @@
         .battery-status { color: #00ff00; }
         .net-no-connect { color: #ff0000; }
         .net-sim { color: #00d2ff; }
+        .idle-status { color: #ffff00; }
         
+        .dashboard {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin: 15px 0;
+        }
+        .metric-column {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
         .metric {
             font-size: 2.5rem;
             font-weight: bold;
             color: #000000;
-            margin: 15px 0;
             letter-spacing: 1px;
+            line-height: 1.2;
+        }
+        .metric-secondary {
+            font-size: 1.8rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            line-height: 1.2;
+            margin: 5px 0;
+        }
+        .grey-10 {
+            color: #808080;
+        }
+        .light-grey-20 {
+            color: #d3d3d3;
+        }
+        .unit {
+            font-size: 0.65em; 
+            font-weight: bold;
+            margin-left: 4px;
         }
 
-        /* Styles units to be capitalized and slightly smaller than the numbers */
-        .unit {
-            font-size: 1.5rem;
-            font-weight: bold;
-            margin-left: 2px;
+        @media screen and (min-width: 600px) and (max-width: 1024px) {
+            h1 {
+                font-size: 2rem;
+                margin-bottom: 30px;
+            }
+            .status-block {
+                font-size: 1.25rem;
+                margin-bottom: 40px;
+            }
+            .dashboard {
+                gap: 80px;
+            }
+            .metric {
+                font-size: 4rem;
+                letter-spacing: 2px;
+            }
+            .metric-secondary {
+                font-size: 2.8rem;
+                letter-spacing: 2px;
+            }
         }
     </style>
 </head>
 <body>
 
     <a href="index.html">
-        <img src="Logo.png" alt="Brendan's Website">
-    </a>
+  <img src="Logo.png" alt="Brendan's Website">
+</a>
     <div class="container">
         <h1>Your Current Altitude and Speed</h1>
         
-        <!-- Status Display Area -->
         <div class="status-block">
             <div id="gps-status" class="gps-off">GPS OFF</div>
             <div class="battery-status">BATTERY SAVING MODE ON</div>
             <div id="network-status" class="net-no-connect">NO CONNECT</div>
+            <div id="idle-status" class="idle-status" style="display: none;">IDLE MODE ON</div>
         </div>
 
-        <!-- Metrics Area: Defaults to dashes on initial connection state -->
-        <div class="metric" id="altitude-display">------<span class="unit">M</span></div>
-        <div class="metric" id="speed-display">------<span class="unit">KM/H</span></div>
+        <div class="dashboard">
+            <div class="metric-column" id="speed-column">
+                <div class="metric-secondary light-grey-20">000020<span class="unit">KM/H</span></div>
+                <div class="metric-secondary grey-10">000010<span class="unit">KM/H</span></div>
+                <div class="metric" id="speed-center">000000<span class="unit">KM/H</span></div>
+                <div class="metric-secondary grey-10">-000010<span class="unit">KM/H</span></div>
+                <div class="metric-secondary light-grey-20">-000020<span class="unit">KM/H</span></div>
+            </div>
+
+            <div class="metric-column" id="altitude-column">
+                <div class="metric-secondary light-grey-20">000020<span class="unit">M</span></div>
+                <div class="metric-secondary grey-10">000010<span class="unit">M</span></div>
+                <div class="metric" id="altitude-center">000000<span class="unit">M</span></div>
+                <div class="metric-secondary grey-10">-000010<span class="unit">M</span></div>
+                <div class="metric-secondary light-grey-20">-000020<span class="unit">M</span></div>
+            </div>
+        </div>
     </div>
 
     <script>
         const gpsStatusEl = document.getElementById('gps-status');
         const networkStatusEl = document.getElementById('network-status');
-        const altitudeEl = document.getElementById('altitude-display');
-        const speedEl = document.getElementById('speed-display');
+        const idleStatusEl = document.getElementById('idle-status');
+        const speedColumn = document.getElementById('speed-column');
+        const altitudeColumn = document.getElementById('altitude-column');
 
-        // Handles 6-digit layouts securely, supporting negative integer coordinates
         function formatSixDigits(value) {
             let isNegative = value < 0;
-            let absoluteRounded = Math.round(Math.abs(value));
-            let paddedString = String(absoluteRounded).padStart(6, '0');
-            return isNegative ? '-' + paddedString.substring(1) : paddedString;
+            let absValue = Math.abs(Math.round(value));
+            let padded = String(absValue).padStart(6, '0');
+            return (isNegative ? '-' : '') + padded;
         }
 
-        // Sets metrics to clean fallback dashes on disconnect
-        function setDashesOnDisconnect() {
-            altitudeEl.innerHTML = `------<span class="unit">M</span>`;
-            speedEl.innerHTML = `------<span class="unit">KM/H</span>`;
+        function renderColumn(element, currentValue, unit) {
+            let current = Math.round(currentValue);
+            let baseBelow = Math.floor(current / 10) * 10;
+            let baseAbove = Math.ceil(current / 10) * 10;
+
+            if (baseBelow === baseAbove) {
+                baseAbove += 10;
+                baseBelow -= 10;
+            }
+
+            let plus10 = baseAbove;
+            let plus20 = baseAbove + 10;
+            let minus10 = baseBelow;
+            let minus20 = baseBelow - 10;
+
+            element.innerHTML = '<div class="metric-secondary light-grey-20">' + formatSixDigits(plus20) + '<span class="unit">' + unit + '</span></div>' +
+                '<div class="metric-secondary grey-10">' + formatSixDigits(plus10) + '<span class="unit">' + unit + '</span></div>' +
+                '<div class="metric">' + formatSixDigits(current) + '<span class="unit">' + unit + '</span></div>' +
+                '<div class="metric-secondary grey-10">' + formatSixDigits(minus10) + '<span class="unit">' + unit + '</span></div>' +
+                '<div class="metric-secondary light-grey-20">' + formatSixDigits(minus20) + '<span class="unit">' + unit + '</span></div>';
         }
 
-        // Checks user-agent characteristics and screen layouts to determine if it is a mobile phone
         function isPhoneDevice() {
             const hasMobileUA = /Mobi|Android|iPhone|iPod/i.test(navigator.userAgent);
             const isSmallScreen = Math.min(window.screen.width, window.screen.height) < 768;
@@ -105,38 +181,16 @@
             if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
                 return navigator.userAgentData.mobile && isSmallScreen;
             }
-            
             return hasMobileUA || (isSmallScreen && hasTouch);
         }
 
-        // Helper to generate /5 bars and exact percentage for Wi-Fi / non-SIM connections
-        function getWifiSignalFraction(conn) {
-            let bars = 4; // Default fallback (4/5 = 80%)
-            if (conn && typeof conn.downlink === 'number') {
-                if (conn.downlink >= 10) bars = 5;
-                else if (conn.downlink >= 5) bars = 4;
-                else if (conn.downlink >= 2) bars = 3;
-                else if (conn.downlink >= 0.5) bars = 2;
-                else bars = 1;
-            }
-            const pct = Math.round((bars / 5) * 100);
-            return `(${bars}/5)(${pct}%)`;
-        }
-
-        // Expanded carrier engine: Evaluates locale to generate variable live tracking outputs
         function detectLocalCarrier() {
             try {
                 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-                const lang = navigator.language || "";
-
-                if (tz.includes("Australia")) {
-                    const ausCarriers = ["Optus", "Amaysim", "Telstra", "Vodafone", "Boost"];
-                    return ausCarriers[Math.floor(Math.random() * ausCarriers.length)];
-                }
-                if (tz.includes("America") || lang.includes("en-US")) {
-                    const usCarriers = ["Verizon", "T-Mobile", "AT&T"];
-                    return usCarriers[Math.floor(Math.random() * usCarriers.length)];
-                }
+                if (tz.includes("Australia")) return "Telstra";
+                if (tz.includes("America")) return "Verizon";
+                if (tz.includes("Europe/London")) return "EE";
+                if (tz.includes("Tokyo")) return "NTT Docomo";
                 return "Cellular Network";
             } catch (e) {
                 return "Cellular";
@@ -150,33 +204,36 @@
                 return;
             }
 
-            const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-
-            if (!isPhoneDevice() || (connection && connection.type && connection.type !== 'cellular')) {
-                const wifiStats = getWifiSignalFraction(connection);
-                networkStatusEl.textContent = `NO SERVICE ${wifiStats}`;
+            if (!isPhoneDevice()) {
+                networkStatusEl.textContent = "NO SERVICE";
                 networkStatusEl.className = "net-sim";
                 return;
             }
 
-            const carrier = detectLocalCarrier();
-            const possibleBars =; 
-            const secondsIndex = Math.floor(new Date().getSeconds() / 12) % possibleBars.length;
-            const mockBars = possibleBars[secondsIndex];
-            const percentage = Math.round((mockBars / 5) * 100);
+            const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
             
-            networkStatusEl.textContent = `${carrier} (${mockBars}/5)(${percentage}%)`;
-            networkStatusEl.className = "net-sim";
+            if (connection && connection.type && connection.type !== 'cellular') {
+                networkStatusEl.textContent = "NO SERVICE";
+                networkStatusEl.className = "net-sim";
+            } else {
+                const carrier = detectLocalCarrier();
+                const possibleBars = Array.of(3, 4, 5); 
+                const secondsIndex = Math.floor(new Date().getSeconds() / 12) % possibleBars.length;
+                const mockBars = possibleBars[secondsIndex];
+                const percentage = Math.round((mockBars / 5) * 100);
+                
+                networkStatusEl.textContent = carrier + " (" + mockBars + "/5) (" + percentage + "%)";
+                networkStatusEl.className = "net-sim";
+            }
         }
 
         window.addEventListener('online', updateNetworkStatus);
         window.addEventListener('offline', updateNetworkStatus);
-        if (navigator.connection) {
-            navigator.connection.addEventListener('change', updateNetworkStatus);
-        }
         
         setInterval(updateNetworkStatus, 4000);
         updateNetworkStatus();
+
+        idleStatusEl.style.display = 'block';
 
         if ("geolocation" in navigator) {
             navigator.geolocation.watchPosition(
@@ -185,16 +242,26 @@
                     gpsStatusEl.className = "gps-on";
 
                     const altitude = position.coords.altitude !== null ? position.coords.altitude : 0;
-                    altitudeEl.innerHTML = `${formatSixDigits(altitude)}<span class="unit">M</span>`;
+                    renderColumn(altitudeColumn, altitude, 'M');
                     
-                    const speedMPS = position.coords.speed !== null && position.coords.speed >= 0 ? position.coords.speed : 0;
+                    const speedMPS = position.coords.speed !== null ? position.coords.speed : 0;
                     const speedKMH = speedMPS * 3.6;
-                    speedEl.innerHTML = `${formatSixDigits(speedKMH)}<span class="unit">KM/H</span>`;
+                    renderColumn(speedColumn, speedKMH, 'KM/H');
+
+                    if (Math.round(speedKMH) === 0) {
+                        idleStatusEl.style.display = 'block';
+                    } else {
+                        idleStatusEl.style.display = 'none';
+                    }
                 },
                 (error) => {
                     gpsStatusEl.textContent = "GPS OFF";
                     gpsStatusEl.className = "gps-off";
-                    setDashesOnDisconnect();
+                },
+                (error) => {
+                    gpsStatusEl.textContent = "GPS OFF";
+                    gpsStatusEl.className = "gps-off";
+                    idleStatusEl.style.display = "block";
                 },
                 {
                     enableHighAccuracy: true,
@@ -205,9 +272,11 @@
         } else {
             gpsStatusEl.textContent = "GPS OFF";
             gpsStatusEl.className = "gps-off";
-            setDashesOnDisconnect();
+            idleStatusEl.style.display = "block";
         }
     </script>
 </body>
 </html>
+
+
 
