@@ -111,7 +111,7 @@
         <h1>GPS Tracking Device</h1>
         <div id="gpsStatus" class="gps-status status-off">GPS Off</div>
         <div class="battery-badge">Battery Saving Mode On</div>
-        <div id="connectionStatus" class="connection-status conn-offline">No Connect</div>
+        <div id="connectionStatus" class="connection-status conn-offline">No Connect (--/5)</div>
         
         <div id="display" class="coordinate-display">
             <div class="status-message">Awaiting location permission...</div>
@@ -163,7 +163,7 @@
                     connectionStatus.className = "connection-status conn-online";
                 }
             } else {
-                connectionStatus.textContent = "No Connect";
+                connectionStatus.textContent = "No Connect (--/5)";
                 connectionStatus.className = "connection-status conn-offline";
             }
         }
@@ -261,4 +261,3 @@
     </script>
 </body>
 </html>
-
